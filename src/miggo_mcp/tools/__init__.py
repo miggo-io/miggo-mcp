@@ -28,6 +28,7 @@ from ..constants import (
     SENSOR_NODE_DEFAULT_SORT,
     THIRD_PARTY_DEFAULT_SORT,
     VULNERABILITY_DEFAULT_SORT,
+    WAF_RULE_DEFAULT_SORT,
     AccessKeyField,
     AccessKeySortField,
     AccessKeyStatus,
@@ -65,6 +66,8 @@ from ..constants import (
     VulnerabilityField,
     VulnerabilitySeverity,
     VulnerabilityStatus,
+    WafRuleField,
+    WafRuleSortField,
 )
 from ..query import compose_params
 from ..response import collection_response, scalar_response, single_response
@@ -147,6 +150,7 @@ def register_all_tools(
     tools.update(register_sensors_tools(server, settings, client))
     tools.update(register_sensor_nodes_tools(server, settings, client))
     tools.update(register_access_keys_tools(server, settings, client))
+    tools.update(register_waf_rules_tools(server, settings, client))
     return tools
 
 
@@ -2644,6 +2648,191 @@ def register_access_keys_tools(
     }
 
 
+def register_waf_rules_tools(
+    server: FastMCP,
+    settings: PublicServerSettings,
+    client: MiggoPublicClient,
+) -> dict[str, Callable[..., Awaitable[dict[str, object]]]]:
+    """Register read-only tools for the project's generated WAF rules."""
+
+    def filters_for(
+        ids: Sequence[str] | None,
+        vuln_ids: Sequence[str] | None,
+        providers: Sequence[str] | None,
+        severities: Sequence[str] | None,
+        statuses: Sequence[str] | None,
+        is_waffable: bool | None,
+        created_at: Sequence[float] | None,
+        updated_at: Sequence[float] | None,
+    ) -> dict[str, list[object]]:
+        return _build_where_filters(
+            id=ids,
+            vulnId=vuln_ids,
+            provider=providers,
+            severity=severities,
+            status=statuses,
+            isWaffable=is_waffable,
+            createdAt=created_at,
+            updatedAt=updated_at,
+        )
+
+    @server.tool(annotations=_READ_ONLY_ANNOTATIONS)
+    async def waf_rules_search(
+        *,
+        ids: Sequence[str] | None = None,
+        vuln_ids: Sequence[str] | None = None,
+        providers: Sequence[str] | None = None,
+        severities: Sequence[str] | None = None,
+        statuses: Sequence[str] | None = None,
+        is_waffable: bool | None = None,
+        created_at: Sequence[float] | None = None,
+        updated_at: Sequence[float] | None = None,
+        skip: Skip = None,
+        take: Take = None,
+        sort: Sequence[tuple[WafRuleSortField, SortDirection]] | None = None,
+    ) -> dict[str, object]:
+        """Search the project's WAF rules: one per vulnerability and WAF
+        provider, with deployable rule JSON. Read-only.
+
+        Filters:
+        - vuln_ids: CVE / vulnerability ids, e.g. CVE-2024-3094
+        - providers: WAF provider, e.g. aws
+        - severities: lower-case, e.g. critical | high | medium | low
+        - statuses: display status, e.g. READY | FAILED_TECHNICAL
+
+        Data fields:
+        - id, vulnId, provider, title, description, severity, status,
+          isWaffable, createdAt, updatedAt
+        - wafRules: deployable variants, recommended first. Each has id, name,
+          variant, shortDescription, description, isRecommended, version,
+          wafRule (the rule in the provider's own format), wcu, and
+          placeholderKeys (replace each before deploying)
+        """
+        paging = _resolve_paging(skip, take, settings)
+        payload = await _fetch_collection_pages(
+            client,
+            "/v1/waf-rules/",
+            filters=filters_for(
+                ids,
+                vuln_ids,
+                providers,
+                severities,
+                statuses,
+                is_waffable,
+                created_at,
+                updated_at,
+            ),
+            skip=paging.skip,
+            take=paging.take,
+            sort=_resolve_sort(sort, WAF_RULE_DEFAULT_SORT),
+        )
+        return collection_response(payload)
+
+    @server.tool(annotations=_READ_ONLY_ANNOTATIONS)
+    async def waf_rules_get(
+        waf_rule_id: Annotated[str, Field(min_length=1)],
+    ) -> dict[str, object]:
+        """Fetch a single WAF rule by id, with its deployable variants.
+
+        Returns:
+        - data: WAF rule object (see fields listed in waf_rules_search)
+        """
+        params = compose_params(filters={"id": [waf_rule_id]}, take=1)
+        payload = await client.get("/v1/waf-rules/", params=params)
+
+        rules = payload.get("data") or []
+        if not rules:
+            raise ValueError(f"No WAF rule found for id {waf_rule_id!r}")
+
+        response = {"data": rules[0]}
+        meta = payload.get("meta")
+        if isinstance(meta, Mapping) and meta:
+            response["meta"] = meta
+        return response
+
+    @server.tool(annotations=_READ_ONLY_ANNOTATIONS)
+    async def waf_rules_count(
+        *,
+        ids: Sequence[str] | None = None,
+        vuln_ids: Sequence[str] | None = None,
+        providers: Sequence[str] | None = None,
+        severities: Sequence[str] | None = None,
+        statuses: Sequence[str] | None = None,
+        is_waffable: bool | None = None,
+        created_at: Sequence[float] | None = None,
+        updated_at: Sequence[float] | None = None,
+    ) -> dict[str, object]:
+        """Count WAF rules matching filters (see waf_rules_search).
+
+        Returns:
+        - data: integer total count
+        """
+        params = compose_params(
+            filters=filters_for(
+                ids,
+                vuln_ids,
+                providers,
+                severities,
+                statuses,
+                is_waffable,
+                created_at,
+                updated_at,
+            )
+        )
+        payload = await client.get("/v1/waf-rules/count", params=params)
+        return scalar_response(payload)
+
+    @server.tool(annotations=_READ_ONLY_ANNOTATIONS)
+    async def waf_rules_facets(
+        *,
+        fields: Sequence[WafRuleField] | None = None,
+        ids: Sequence[str] | None = None,
+        vuln_ids: Sequence[str] | None = None,
+        providers: Sequence[str] | None = None,
+        severities: Sequence[str] | None = None,
+        statuses: Sequence[str] | None = None,
+        is_waffable: bool | None = None,
+        created_at: Sequence[float] | None = None,
+        updated_at: Sequence[float] | None = None,
+        skip: Skip = None,
+        take: Take = None,
+        sort: Sequence[tuple[WafRuleSortField, SortDirection]] | None = None,
+        search: Annotated[str | None, Field(min_length=1)] = None,
+    ) -> dict[str, object]:
+        """Get possible field values for WAF rule objects.
+
+        Returns:
+        - data: object mapping fieldName -> list of string values
+        """
+        paging = _resolve_paging(skip, take, settings)
+        params = compose_params(
+            filters=filters_for(
+                ids,
+                vuln_ids,
+                providers,
+                severities,
+                statuses,
+                is_waffable,
+                created_at,
+                updated_at,
+            ),
+            fields=fields,
+            skip=paging.skip,
+            take=paging.take,
+            sort=_resolve_sort(sort, WAF_RULE_DEFAULT_SORT),
+            search=search,
+        )
+        payload = await client.get("/v1/waf-rules/facets", params=params)
+        return collection_response(payload)
+
+    return {
+        "waf_rules_search": waf_rules_search,
+        "waf_rules_get": waf_rules_get,
+        "waf_rules_count": waf_rules_count,
+        "waf_rules_facets": waf_rules_facets,
+    }
+
+
 def _build_where_filters(**field_values: object) -> dict[str, list[object]]:
     """Translate keyword arguments into Miggo ``where`` filters."""
     filters: dict[str, list[object]] = {}
@@ -2817,4 +3006,5 @@ __all__ = [
     "register_ticketing_integrations_tools",
     "register_third_parties_tools",
     "register_vulnerabilities_tools",
+    "register_waf_rules_tools",
 ]

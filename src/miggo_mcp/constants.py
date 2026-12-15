@@ -505,6 +505,25 @@ ACCESS_KEY_FIELDS = ["name", "status", "createdAt"]
 
 ACCESS_KEY_DEFAULT_SORT = [("createdAt", "desc")]
 
+# WAF rules: one per vulnerability and WAF provider, read-only. `severity` is
+# lower-cased; `status` is the display status (e.g. READY, FAILED_TECHNICAL).
+WafRuleField = Literal[
+    "id",
+    "vulnId",
+    "provider",
+    "severity",
+    "status",
+    "isWaffable",
+    "createdAt",
+    "updatedAt",
+]
+
+WafRuleSortField = Literal["vulnId", "provider", "severity", "createdAt", "updatedAt"]
+
+WAF_RULE_FIELDS = ["vulnId", "provider", "severity", "createdAt", "updatedAt"]
+
+WAF_RULE_DEFAULT_SORT = [("createdAt", "desc")]
+
 # Service downstream sub-resources. All are filtered by a single required
 # serviceId and share the get/count pagination shape, so one tool dispatches
 # over them by ``kind`` rather than four near-identical tool families.
@@ -572,6 +591,7 @@ ALL_SORT_FIELDS = sorted(
         *SENSOR_FIELDS,
         *SENSOR_NODE_FIELDS,
         *ACCESS_KEY_FIELDS,
+        *WAF_RULE_FIELDS,
     }
 )
 
@@ -646,4 +666,8 @@ __all__ = [
     "VulnerabilityField",
     "VulnerabilitySeverity",
     "VulnerabilityStatus",
+    "WAF_RULE_DEFAULT_SORT",
+    "WAF_RULE_FIELDS",
+    "WafRuleField",
+    "WafRuleSortField",
 ]
