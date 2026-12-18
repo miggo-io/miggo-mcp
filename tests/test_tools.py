@@ -16,6 +16,7 @@ from miggo_mcp.constants import (
     ServiceSortField,
     ThirdPartyField,
     ThirdPartySortField,
+    WafRuleField,
 )
 from miggo_mcp.tools import register_all_tools
 
@@ -199,6 +200,46 @@ async def test_services_facets(settings):
     assert params["fields"] == "risk,isAiRelated"
     assert params["search"] == "svc"
     assert params["where.isAiRelated"] == "true"
+
+
+@pytest.mark.asyncio
+async def test_waf_rules_facets_one_request_per_field(settings):
+    # The API rejects multi-valued `fields`, so the tool sends one request per field.
+    responses = {
+        "/v1/waf-rules/facets": lambda params: {
+            "status": 200,
+            "data": {params["fields"]: [f"{params['fields']}-value"]},
+        }
+    }
+    tools, dummy = make_toolset(settings, responses)
+
+    result = await tools["waf_rules_facets"](
+        fields=["vulnId", "provider"], providers=["aws"]
+    )
+
+    assert result["data"] == {
+        "vulnId": ["vulnId-value"],
+        "provider": ["provider-value"],
+    }
+    assert [params["fields"] for _, params in dummy.calls] == ["vulnId", "provider"]
+    for _, params in dummy.calls:
+        assert params["where.provider"] == "aws"
+
+
+@pytest.mark.asyncio
+async def test_waf_rules_facets_defaults_to_all_fields(settings):
+    responses = {
+        "/v1/waf-rules/facets": lambda params: {
+            "status": 200,
+            "data": {params["fields"]: []},
+        }
+    }
+    tools, dummy = make_toolset(settings, responses)
+
+    result = await tools["waf_rules_facets"]()
+
+    assert set(result["data"]) == set(get_args(WafRuleField))
+    assert len(dummy.calls) == len(get_args(WafRuleField))
 
 
 @pytest.mark.asyncio
@@ -1395,3 +1436,72 @@ async def test_services_get_single_http_contract(settings, httpx_mock):
             MiggoApiError, match="404: The requested resource was not found"
         ):
             await tools["services_get"](record_id)
+
+
+@pytest.mark.asyncio
+async def test_waf_rules_search_filters_by_vuln_id(settings):
+    responses = {
+        "/v1/waf-rules/": {
+            "status": 200,
+            "data": [{"id": "r1", "vulnId": "CVE-2026-1", "wafRules": []}],
+        }
+    }
+    tools, dummy = make_toolset(settings, responses)
+
+    result = await tools["waf_rules_search"](
+        vuln_ids=["CVE-2026-1"], statuses=["READY"]
+    )
+
+    assert result["data"][0]["id"] == "r1"
+    path, params = dummy.calls[0]
+    assert path == "/v1/waf-rules/"
+    assert params["where.vulnId"] == "CVE-2026-1"
+    assert params["where.status"] == "READY"
+    assert params["sort"] == "createdAt,desc"
+
+
+@pytest.mark.asyncio
+async def test_waf_rules_get_returns_result(settings):
+    responses = {"/v1/waf-rules/": {"status": 200, "data": [{"id": "r1"}]}}
+    tools, dummy = make_toolset(settings, responses)
+
+    result = await tools["waf_rules_get"]("r1")
+
+    assert result["data"] == {"id": "r1"}
+    _, params = dummy.calls[0]
+    assert params["where.id"] == "r1"
+    assert params["take"] == "1"
+
+
+@pytest.mark.asyncio
+async def test_waf_rules_get_fails_when_missing(settings):
+    responses = {"/v1/waf-rules/": {"status": 200, "data": []}}
+    tools, _ = make_toolset(settings, responses)
+
+    with pytest.raises(ValueError, match="No WAF rule found"):
+        await tools["waf_rules_get"]("unknown")
+
+
+@pytest.mark.asyncio
+async def test_waf_rules_count(settings):
+    responses = {"/v1/waf-rules/count": {"data": 2}}
+    tools, dummy = make_toolset(settings, responses)
+
+    result = await tools["waf_rules_count"](providers=["aws"])
+
+    assert result["data"] == 2
+    _, params = dummy.calls[0]
+    assert params["where.provider"] == "aws"
+
+
+@pytest.mark.asyncio
+async def test_waf_rules_facets(settings):
+    responses = {"/v1/waf-rules/facets": {"status": 200, "data": {"status": ["READY"]}}}
+    tools, dummy = make_toolset(settings, responses)
+
+    result = await tools["waf_rules_facets"](fields=["status"])
+
+    assert result["data"]["status"] == ["READY"]
+    path, params = dummy.calls[0]
+    assert path == "/v1/waf-rules/facets"
+    assert params["fields"] == "status"
