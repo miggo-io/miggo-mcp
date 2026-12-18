@@ -2661,9 +2661,7 @@ def register_waf_rules_tools(
         providers: Sequence[str] | None,
         severities: Sequence[str] | None,
         statuses: Sequence[str] | None,
-        is_waffable: bool | None,
         created_at: Sequence[float] | None,
-        updated_at: Sequence[float] | None,
     ) -> dict[str, list[object]]:
         return _build_where_filters(
             id=ids,
@@ -2671,9 +2669,7 @@ def register_waf_rules_tools(
             provider=providers,
             severity=severities,
             status=statuses,
-            isWaffable=is_waffable,
             createdAt=created_at,
-            updatedAt=updated_at,
         )
 
     @server.tool(annotations=_READ_ONLY_ANNOTATIONS)
@@ -2684,9 +2680,7 @@ def register_waf_rules_tools(
         providers: Sequence[str] | None = None,
         severities: Sequence[str] | None = None,
         statuses: Sequence[str] | None = None,
-        is_waffable: bool | None = None,
         created_at: Sequence[float] | None = None,
-        updated_at: Sequence[float] | None = None,
         skip: Skip = None,
         take: Take = None,
         sort: Sequence[tuple[WafRuleSortField, SortDirection]] | None = None,
@@ -2696,17 +2690,17 @@ def register_waf_rules_tools(
 
         Filters:
         - vuln_ids: CVE / vulnerability ids, e.g. CVE-2024-3094
-        - providers: WAF provider, e.g. aws
-        - severities: lower-case, e.g. critical | high | medium | low
+        - providers: WAF provider: aws | cloudflare | akamai | f5
+        - severities: lower-case: critical | high | medium | low | info
         - statuses: display status, e.g. READY | FAILED_TECHNICAL
 
         Data fields:
-        - id, vulnId, provider, title, description, severity, status,
-          isWaffable, createdAt, updatedAt
+        - id, vulnId, provider, title, severity, status, createdAt
         - wafRules: deployable variants, recommended first. Each has id, name,
-          variant, shortDescription, description, isRecommended, version,
-          wafRule (the rule in the provider's own format), wcu, and
-          placeholderKeys (replace each before deploying)
+          ruleName (deploy under it, e.g. MIG-WR-CVE-2021-44228, so Miggo can
+          match its traffic), variant, isRecommended, version, rule (the rule
+          in the provider's own format), wcu, and placeholderKeys ({key, name};
+          replace each before deploying)
         """
         paging = _resolve_paging(skip, take, settings)
         payload = await _fetch_collection_pages(
@@ -2718,9 +2712,7 @@ def register_waf_rules_tools(
                 providers,
                 severities,
                 statuses,
-                is_waffable,
                 created_at,
-                updated_at,
             ),
             skip=paging.skip,
             take=paging.take,
@@ -2758,9 +2750,7 @@ def register_waf_rules_tools(
         providers: Sequence[str] | None = None,
         severities: Sequence[str] | None = None,
         statuses: Sequence[str] | None = None,
-        is_waffable: bool | None = None,
         created_at: Sequence[float] | None = None,
-        updated_at: Sequence[float] | None = None,
     ) -> dict[str, object]:
         """Count WAF rules matching filters (see waf_rules_search).
 
@@ -2774,9 +2764,7 @@ def register_waf_rules_tools(
                 providers,
                 severities,
                 statuses,
-                is_waffable,
                 created_at,
-                updated_at,
             )
         )
         payload = await client.get("/v1/waf-rules/count", params=params)
@@ -2791,9 +2779,7 @@ def register_waf_rules_tools(
         providers: Sequence[str] | None = None,
         severities: Sequence[str] | None = None,
         statuses: Sequence[str] | None = None,
-        is_waffable: bool | None = None,
         created_at: Sequence[float] | None = None,
-        updated_at: Sequence[float] | None = None,
         skip: Skip = None,
         take: Take = None,
         sort: Sequence[tuple[WafRuleSortField, SortDirection]] | None = None,
@@ -2812,9 +2798,7 @@ def register_waf_rules_tools(
                 providers,
                 severities,
                 statuses,
-                is_waffable,
                 created_at,
-                updated_at,
             ),
             fields=fields,
             skip=paging.skip,

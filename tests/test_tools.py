@@ -1407,13 +1407,15 @@ async def test_waf_rules_search_filters_by_vuln_id(settings):
     }
     tools, dummy = make_toolset(settings, responses)
 
-    result = await tools["waf_rules_search"](vuln_ids=["CVE-2026-1"], is_waffable=True)
+    result = await tools["waf_rules_search"](
+        vuln_ids=["CVE-2026-1"], statuses=["READY"]
+    )
 
     assert result["data"][0]["id"] == "r1"
     path, params = dummy.calls[0]
     assert path == "/v1/waf-rules/"
     assert params["where.vulnId"] == "CVE-2026-1"
-    assert params["where.isWaffable"] == "true"
+    assert params["where.status"] == "READY"
     assert params["sort"] == "createdAt,desc"
 
 

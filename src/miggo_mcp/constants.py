@@ -507,20 +507,12 @@ ACCESS_KEY_DEFAULT_SORT = [("createdAt", "desc")]
 
 # WAF rules: one per vulnerability and WAF provider, read-only. `severity` is
 # lower-cased; `status` is the display status (e.g. READY, FAILED_TECHNICAL).
-WafRuleField = Literal[
-    "id",
-    "vulnId",
-    "provider",
-    "severity",
-    "status",
-    "isWaffable",
-    "createdAt",
-    "updatedAt",
-]
+# Mirrors ui-modules `wafRulesPublicApiContract` filterable/sortable fields.
+WafRuleField = Literal["id", "vulnId", "provider", "severity", "status", "createdAt"]
 
-WafRuleSortField = Literal["vulnId", "provider", "severity", "createdAt", "updatedAt"]
+WafRuleSortField = Literal["vulnId", "provider", "severity", "createdAt"]
 
-WAF_RULE_FIELDS = ["vulnId", "provider", "severity", "createdAt", "updatedAt"]
+WAF_RULE_FIELDS = ["vulnId", "provider", "severity", "createdAt"]
 
 WAF_RULE_DEFAULT_SORT = [("createdAt", "desc")]
 
