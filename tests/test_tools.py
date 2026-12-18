@@ -16,6 +16,7 @@ from miggo_mcp.constants import (
     ServiceSortField,
     ThirdPartyField,
     ThirdPartySortField,
+    WafRuleField,
 )
 from miggo_mcp.tools import register_all_tools
 
@@ -199,6 +200,46 @@ async def test_services_facets(settings):
     assert params["fields"] == "risk,isAiRelated"
     assert params["search"] == "svc"
     assert params["where.isAiRelated"] == "true"
+
+
+@pytest.mark.asyncio
+async def test_waf_rules_facets_one_request_per_field(settings):
+    # The API rejects multi-valued `fields`, so the tool sends one request per field.
+    responses = {
+        "/v1/waf-rules/facets": lambda params: {
+            "status": 200,
+            "data": {params["fields"]: [f"{params['fields']}-value"]},
+        }
+    }
+    tools, dummy = make_toolset(settings, responses)
+
+    result = await tools["waf_rules_facets"](
+        fields=["vulnId", "provider"], providers=["aws"]
+    )
+
+    assert result["data"] == {
+        "vulnId": ["vulnId-value"],
+        "provider": ["provider-value"],
+    }
+    assert [params["fields"] for _, params in dummy.calls] == ["vulnId", "provider"]
+    for _, params in dummy.calls:
+        assert params["where.provider"] == "aws"
+
+
+@pytest.mark.asyncio
+async def test_waf_rules_facets_defaults_to_all_fields(settings):
+    responses = {
+        "/v1/waf-rules/facets": lambda params: {
+            "status": 200,
+            "data": {params["fields"]: []},
+        }
+    }
+    tools, dummy = make_toolset(settings, responses)
+
+    result = await tools["waf_rules_facets"]()
+
+    assert set(result["data"]) == set(get_args(WafRuleField))
+    assert len(dummy.calls) == len(get_args(WafRuleField))
 
 
 @pytest.mark.asyncio

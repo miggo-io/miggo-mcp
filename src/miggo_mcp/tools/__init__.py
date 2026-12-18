@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from typing import Annotated, Any
+from typing import Annotated, Any, get_args
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
@@ -2800,14 +2801,14 @@ def register_waf_rules_tools(
                 statuses,
                 created_at,
             ),
-            fields=fields,
             skip=paging.skip,
             take=paging.take,
             sort=_resolve_sort(sort, WAF_RULE_DEFAULT_SORT),
             search=search,
         )
-        payload = await client.get("/v1/waf-rules/facets", params=params)
-        return collection_response(payload)
+        return await _fetch_facets(
+            client, "/v1/waf-rules/facets", params, fields or get_args(WafRuleField)
+        )
 
     return {
         "waf_rules_search": waf_rules_search,
@@ -2815,6 +2816,25 @@ def register_waf_rules_tools(
         "waf_rules_count": waf_rules_count,
         "waf_rules_facets": waf_rules_facets,
     }
+
+
+async def _fetch_facets(
+    client: MiggoPublicClient,
+    path: str,
+    params: Mapping[str, str],
+    fields: Sequence[str],
+) -> dict[str, object]:
+    """Fetch facets one field per request and merge the ``data`` maps.
+
+    The public API rejects a missing or multi-valued ``fields`` param with 400.
+    """
+    payloads = await asyncio.gather(
+        *(client.get(path, params={**params, "fields": field}) for field in fields)
+    )
+    data: dict[str, object] = {}
+    for payload in payloads:
+        data.update(payload.get("data") or {})
+    return {"data": data}
 
 
 def _build_where_filters(**field_values: object) -> dict[str, list[object]]:
