@@ -2826,6 +2826,8 @@ async def _fetch_facets(
 ) -> dict[str, object]:
     """Fetch facets one field per request and merge the ``data`` maps.
 
+    ``status``/``meta`` come from the first response.
+
     The public API rejects a missing or multi-valued ``fields`` param with 400.
     """
     payloads = await asyncio.gather(
@@ -2834,7 +2836,7 @@ async def _fetch_facets(
     data: dict[str, object] = {}
     for payload in payloads:
         data.update(payload.get("data") or {})
-    return {"data": data}
+    return collection_response({**payloads[0], "data": data})
 
 
 def _build_where_filters(**field_values: object) -> dict[str, list[object]]:

@@ -221,6 +221,7 @@ async def test_waf_rules_facets_one_request_per_field(settings):
         "vulnId": ["vulnId-value"],
         "provider": ["provider-value"],
     }
+    assert result["status"] == 200
     assert [params["fields"] for _, params in dummy.calls] == ["vulnId", "provider"]
     for _, params in dummy.calls:
         assert params["where.provider"] == "aws"
