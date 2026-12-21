@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from typing import Annotated, Any, get_args
+from typing import Annotated, Any
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
@@ -2774,7 +2773,7 @@ def register_waf_rules_tools(
     @server.tool(annotations=_READ_ONLY_ANNOTATIONS)
     async def waf_rules_facets(
         *,
-        fields: Sequence[WafRuleField] | None = None,
+        field: WafRuleField,
         ids: Sequence[str] | None = None,
         vuln_ids: Sequence[str] | None = None,
         providers: Sequence[str] | None = None,
@@ -2786,7 +2785,9 @@ def register_waf_rules_tools(
         sort: Sequence[tuple[WafRuleSortField, SortDirection]] | None = None,
         search: Annotated[str | None, Field(min_length=1)] = None,
     ) -> dict[str, object]:
-        """Get possible field values for WAF rule objects.
+        """Get possible values of one field for WAF rule objects.
+
+        The API accepts a single field per request; call once per field.
 
         Returns:
         - data: object mapping fieldName -> list of string values
@@ -2806,9 +2807,10 @@ def register_waf_rules_tools(
             sort=_resolve_sort(sort, WAF_RULE_DEFAULT_SORT),
             search=search,
         )
-        return await _fetch_facets(
-            client, "/v1/waf-rules/facets", params, fields or get_args(WafRuleField)
+        payload = await client.get(
+            "/v1/waf-rules/facets", params={**params, "fields": field}
         )
+        return collection_response(payload)
 
     return {
         "waf_rules_search": waf_rules_search,
@@ -2816,27 +2818,6 @@ def register_waf_rules_tools(
         "waf_rules_count": waf_rules_count,
         "waf_rules_facets": waf_rules_facets,
     }
-
-
-async def _fetch_facets(
-    client: MiggoPublicClient,
-    path: str,
-    params: Mapping[str, str],
-    fields: Sequence[str],
-) -> dict[str, object]:
-    """Fetch facets one field per request and merge the ``data`` maps.
-
-    ``status``/``meta`` come from the first response.
-
-    The public API rejects a missing or multi-valued ``fields`` param with 400.
-    """
-    payloads = await asyncio.gather(
-        *(client.get(path, params={**params, "fields": field}) for field in fields)
-    )
-    data: dict[str, object] = {}
-    for payload in payloads:
-        data.update(payload.get("data") or {})
-    return collection_response({**payloads[0], "data": data})
 
 
 def _build_where_filters(**field_values: object) -> dict[str, list[object]]:
